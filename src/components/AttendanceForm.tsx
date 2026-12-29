@@ -14,28 +14,23 @@ import {
   BarChart3,
 } from "lucide-react";
 import { CameraCapture } from "./CameraCapture";
-import { TEAM_MEMBERS } from "@/lib/members";
+import { getLoggedInMember } from "@/lib/members";
 import {
-  PRODI_OPTIONS,
   submitAttendance,
   type AttendanceRecord,
   type AttendanceStatus,
   formatTimeWIB,
 } from "@/lib/attendance";
 
-const PROFILE_STORAGE_KEY = "plk_bhumisamartha_last_profile_v1";
-
 interface AttendanceFormProps {
   onSuccess?: (record: AttendanceRecord) => void;
 }
 
 export function AttendanceForm({ onSuccess }: AttendanceFormProps) {
-  const [selectedNim, setSelectedNim] = useState<string>("");
-  const [isManual, setIsManual] = useState(false);
   const [nama, setNama] = useState("");
   const [nim, setNim] = useState("");
-  const [prodi, setProdi] = useState(PRODI_OPTIONS[0]);
-  const [fakultas, setFakultas] = useState("FT");
+  const [prodi, setProdi] = useState("");
+  const [fakultas, setFakultas] = useState("");
   const [status, setStatus] = useState<AttendanceStatus>("Hadir");
   const [catatan, setCatatan] = useState("");
   const [fotoDataUrl, setFotoDataUrl] = useState<string | null>(null);
@@ -45,57 +40,14 @@ export function AttendanceForm({ onSuccess }: AttendanceFormProps) {
   const [savedRecord, setSavedRecord] = useState<AttendanceRecord | null>(null);
   const [savedSource, setSavedSource] = useState<"supabase" | "local">("local");
 
-  const applyMemberByNim = (memberNim: string) => {
-    if (memberNim === "__manual__") {
-      setSelectedNim("__manual__");
-      setIsManual(true);
-      setNama("");
-      setNim("");
-      setProdi(PRODI_OPTIONS[0]);
-      setFakultas("");
-      return;
-    }
-    const found = TEAM_MEMBERS.find((m) => m.nim === memberNim);
-    if (found) {
-      setSelectedNim(found.nim);
-      setIsManual(false);
-      setNama(found.nama);
-      setNim(found.nim);
-      setProdi(found.prodi);
-      setFakultas(found.fakultas);
-    } else {
-      setSelectedNim("");
-      setIsManual(false);
-      setNama("");
-      setNim("");
-      setFakultas("");
-    }
-  };
-
-  // Ingat profil terakhir supaya anggota tidak perlu pilih/ketik ulang tiap hari
+  // Kunci otomatis sesuai akun anggota yang sedang login
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(PROFILE_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const match = TEAM_MEMBERS.find((m) => m.nim === parsed.nim);
-        if (match) {
-          setSelectedNim(match.nim);
-          setIsManual(false);
-          setNama(match.nama);
-          setNim(match.nim);
-          setProdi(match.prodi);
-          setFakultas(match.fakultas);
-        } else if (parsed.nama || parsed.nim) {
-          setSelectedNim("__manual__");
-          setIsManual(true);
-          if (parsed.nama) setNama(parsed.nama);
-          if (parsed.nim) setNim(parsed.nim);
-          if (parsed.prodi) setProdi(parsed.prodi);
-        }
-      }
-    } catch {
-      // ignore
+    const user = getLoggedInMember();
+    if (user) {
+      setNama(user.nama);
+      setNim(user.nim);
+      setProdi(user.prodi);
+      setFakultas(user.fakultas);
     }
   }, []);
 
@@ -135,15 +87,6 @@ export function AttendanceForm({ onSuccess }: AttendanceFormProps) {
     if (result.error || !result.record) {
       setErrorMsg(result.error || "Terjadi kesalahan saat menyimpan absensi.");
       return;
-    }
-
-    try {
-      window.localStorage.setItem(
-        PROFILE_STORAGE_KEY,
-        JSON.stringify({ nama: nama.trim(), nim: nim.trim(), prodi })
-      );
-    } catch {
-      // ignore
     }
 
     setSavedRecord(result.record);
@@ -226,97 +169,20 @@ export function AttendanceForm({ onSuccess }: AttendanceFormProps) {
         </div>
       )}
 
-      {/* Identitas */}
-      <div className="space-y-4">
-        <div className="space-y-1.5">
-          <label htmlFor="anggota" className="text-sm font-semibold text-stone-800">
-            Pilih Anggota PLK Bhumisamartha <span className="text-rose-600">*</span>
-          </label>
-          <select
-            id="anggota"
-            value={selectedNim}
-            onChange={(e) => applyMemberByNim(e.target.value)}
-            className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-            required
-          >
-            <option value="">-- Pilih nama anggota --</option>
-            {TEAM_MEMBERS.map((m) => (
-              <option key={m.nim} value={m.nim}>
-                {m.no}. {m.nama} ({m.prodi})
-              </option>
-            ))}
-            <option value="__manual__">+ Lainnya / Input Manual</option>
-          </select>
+      {/* Identitas (terkunci sesuai akun yang sedang login) */}
+      <div className="rounded-2xl bg-[#FAF5EF] border border-[#EBE0D5] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm">
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#8C7667]">
+            Absen Sebagai
+          </div>
+          <div className="font-extrabold text-[#2A1C14] text-base">{nama || "-"}</div>
         </div>
-
-        {/* Kartu info otomatis saat anggota dipilih */}
-        {!isManual && selectedNim && (
-          <div className="rounded-2xl bg-amber-50/70 border border-amber-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-            <div>
-              <span className="text-stone-500">NIM: </span>
-              <span className="font-mono font-bold text-stone-900">{nim}</span>
-            </div>
-            <div>
-              <span className="text-stone-500">Prodi: </span>
-              <span className="font-semibold text-stone-900">
-                {prodi} ({fakultas})
-              </span>
-            </div>
+        <div className="sm:text-right">
+          <div className="font-mono font-bold text-[#3E2518]">{nim}</div>
+          <div className="text-xs text-[#6E5647]">
+            {prodi} ({fakultas})
           </div>
-        )}
-
-        {/* Input manual jika memilih Lainnya */}
-        {isManual && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-            <div className="space-y-1.5">
-              <label htmlFor="nama" className="text-sm font-semibold text-stone-800">
-                Nama Lengkap <span className="text-rose-600">*</span>
-              </label>
-              <input
-                id="nama"
-                type="text"
-                value={nama}
-                onChange={(e) => setNama(e.target.value)}
-                placeholder="Nama lengkap"
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="nim" className="text-sm font-semibold text-stone-800">
-                NIM <span className="text-rose-600">*</span>
-              </label>
-              <input
-                id="nim"
-                type="text"
-                value={nim}
-                onChange={(e) => setNim(e.target.value)}
-                placeholder="Nomor Induk Mahasiswa"
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="prodi" className="text-sm font-semibold text-stone-800">
-                Program Studi
-              </label>
-              <select
-                id="prodi"
-                value={prodi}
-                onChange={(e) => setProdi(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 focus:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-              >
-                {PRODI_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
+        </div>
       </div>
 
       {/* Status Kehadiran */}

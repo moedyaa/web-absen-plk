@@ -22,7 +22,7 @@ import {
   getTodayWIB,
   type AttendanceRecord,
 } from "@/lib/attendance";
-import { TEAM_MEMBERS } from "@/lib/members";
+import { getLoggedInMember, TEAM_MEMBERS } from "@/lib/members";
 import {
   fetchPiketSchedule,
   fetchProkerSchedule,
@@ -32,8 +32,6 @@ import {
   type ProkerScheduleItem,
   type RapatScheduleItem,
 } from "@/lib/schedules";
-
-const ACTIVE_USER_KEY = "plk_bhumisamartha_active_nim_v1";
 
 export default function DashboardPage() {
   const [activeNim, setActiveNim] = useState<string>(TEAM_MEMBERS[0].nim);
@@ -46,20 +44,12 @@ export default function DashboardPage() {
   const todayDayName = getTodayDayNameWIB();
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(ACTIVE_USER_KEY);
-      if (saved && TEAM_MEMBERS.some((m) => m.nim === saved)) {
-        setActiveNim(saved);
-      }
-    } catch {
-      // ignore
-    }
-
-    const onMemberChanged = (e: Event) => {
-      const custom = e as CustomEvent<string>;
-      if (custom.detail) setActiveNim(custom.detail);
+    const syncUser = () => {
+      const user = getLoggedInMember();
+      if (user) setActiveNim(user.nim);
     };
-    window.addEventListener("plk-active-member-changed", onMemberChanged);
+    syncUser();
+    window.addEventListener("plk-auth-changed", syncUser);
 
     fetchAttendanceRecords().then((res) => setRecords(res.records));
     fetchPiketSchedule().then((list) => {
@@ -73,7 +63,7 @@ export default function DashboardPage() {
     });
 
     return () => {
-      window.removeEventListener("plk-active-member-changed", onMemberChanged);
+      window.removeEventListener("plk-auth-changed", syncUser);
     };
   }, [todayDayName]);
 
